@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { describe, it, expect, vi } from 'vitest';
 import { openImapClient, IMAP_DEFAULTS } from '../src/imap.js';
 import { ImapTimeoutError } from '../src/lib/errors.js';
@@ -119,5 +120,16 @@ describe('openImapClient', () => {
     } finally {
       process.off('unhandledRejection', onUnhandled);
     }
+  });
+
+  // imapflow reports a command rejected by close() as an 'error' EVENT once connect() has settled or
+  // been abandoned. EventEmitter throws on an 'error' with no listener, which killed the process
+  // mid-retry. emit() returning true means a listener was there to take it.
+  it('survives a late error event from an abandoned client', async () => {
+    const first = Object.assign(new EventEmitter(), hung()), second = ok();
+    const deps = { createImapClient: vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second) };
+    await expect(openImapClient(deps, {}, {}, opts)).resolves.toBe(second);
+    const late = Object.assign(new Error('Connection not available'), { code: 'NoConnection' });
+    expect(first.emit('error', late)).toBe(true);
   });
 });
