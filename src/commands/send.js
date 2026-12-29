@@ -21,7 +21,7 @@ export async function runSend(opts, deps) {
   const { enforce, denied, to: toResolved, cc: ccResolved, bcc: bccResolved } =
     resolveRecipients({ to, cc, bcc }, opts, { profile, creds }, deps);
 
-  const { message, attachmentsOut } = buildMessage(
+  const { message, attachmentsOut, signatureImages } = buildMessage(
     { to: toResolved, cc: ccResolved, bcc: bccResolved },
     opts,
     { profile, creds },
@@ -38,6 +38,7 @@ export async function runSend(opts, deps) {
       hasHtml: message.html != null, hasText: message.text != null,
       textPreview: message.text != null ? message.text.slice(0, 500) : null,
       attachments: attachmentsOut,
+      ...(signatureImages.length ? { signatureImages } : {}),
       allowed: [...toResolved, ...ccResolved, ...bccResolved].filter(Boolean),
       denied,
       allowlistEnforced: enforce,

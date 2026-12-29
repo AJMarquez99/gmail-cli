@@ -131,7 +131,8 @@ A change that violates one is a security regression, not a feature.
 - **ACT-3 (SHOULD)** Make blast radius visible and bounded — surface recipient counts in the result,
   and never expand a single request into a mass send.
 - **ACT-4 (MUST NOT)** Auto-attach, auto-quote, or auto-include local files the caller didn't
-  explicitly specify. The content of a send is exactly what was asked for.
+  explicitly specify. The content of a send is exactly what was asked for. *Recorded exception
+  (v1.1.0):* images the owner names in `signature.images`, as part of the configured signature (ATT-2).
 
 ### 5.4 Reading untrusted content (IMAP) — defends T1, T5
 
@@ -222,6 +223,11 @@ Shipped in v1.0.0; SECURITY.md is the normative description, this is how each fi
 - **ATT-1 (MUST)** Attachments resolve against a configured `attachRoot` (default: cwd); a path that
   resolves outside it — lexically or after following symlinks — is refused. This is ACT-4's "no file
   the caller didn't ask for" applied to the filesystem side of a send.
+- **ATT-2 (MUST)** Signature images (`signature.images.<name>`) are exempt from `attachRoot` because they
+  are owner config, not a per-send argument. In exchange they MUST be PNG/JPEG/GIF by contents (so a
+  config edit cannot turn the signature into a channel for arbitrary files), MUST be size-capped, MUST
+  be embedded only when the HTML signature refers to them, MUST be a boundary key under LOCK-1, and
+  MUST NOT be settable from MCP.
 - **ACT-5 (MUST)** `maxRecipients` (default `10`) caps a single send's combined `to`+`cc`+`bcc` count,
   checked before allowlist resolution — reinforces ACT-3 (bounded, visible blast radius) with a hard
   ceiling instead of just a report.

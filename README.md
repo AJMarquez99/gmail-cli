@@ -361,7 +361,7 @@ While locked, these all refuse with **exit `3`** (nothing is written or sent):
 - `gmail allow add` / `gmail allow remove`
 - `gmail login`
 - `gmail config set|unset` of a boundary key — `allowlist.*`, `allowlistPath`, `credentialsPath`,
-  `attachRoot`, `maxRecipients`, `capabilities`, `deny`, `profiles`, and `locked` itself (also when
+  `attachRoot`, `maxRecipients`, `capabilities`, `deny`, `profiles`, `signature.images` (or `signature` as a whole), and `locked` itself (also when
   written as a fully-qualified `profiles.<name>.<key>`)
 - `gmail profile add` / `gmail profile remove` / `gmail profile caps --allow|--deny`
 - any send with enforcement off: `--no-allowlist`, or a profile whose `allowlist.enforce` is `false`
@@ -753,11 +753,38 @@ never written to logs, and never passed as a CLI flag. It flows directly from th
 | `replyTo` | Default `Reply-To` address | `--reply-to` |
 | `signature.text` | Plain-text signature appended after a blank line | `--no-signature` |
 | `signature.html` | HTML signature appended after a blank line | `--no-signature` |
+| `signature.images.<name>` | Local image embedded inline when `signature.html` uses `cid:<name>` — see [Signature images](#signature-images) | `--no-signature` |
 | `sendLog.enabled` | `false` disables the send log globally | `--no-log` (per-send) |
 | `sendLog.logBody` | `true` includes body text in every log entry | `--log-body` (per-send) |
 | `allowlist.enforce` | `false` disables allowlist enforcement globally (default: `true`) | `--no-allowlist` (per-send) |
 | `attachRoot` | Directory `--attach` paths are confined to (default: the current directory); `~` expands to `$HOME`. Refused outright if it resolves to the filesystem root. | none — set per-send paths relative to it instead |
 | `maxRecipients` | Hard cap on to+cc+bcc combined for a single transmission (default: `10`); refused with exit `2` if exceeded. Enforced centrally, so it covers `send`, `reply`, `forward`, and `draft send` alike. Must be an integer >= 1 — `gmail config set maxRecipients <n>` rejects a non-integer, zero, or negative value with exit `2` and writes nothing; a value that reaches this state anyway (e.g. a hand-edited config file) fails closed with exit `2` the next time a profile is resolved, rather than silently disabling the cap. | none — split the send, or raise the cap |
+
+### Signature images
+
+Embed a logo in the message itself instead of linking to a remote image. Name the image, then use
+that name as a `cid:` source in the HTML signature:
+
+```bash
+gmail config set signature.images.logo ~/images/logo.png
+gmail config set signature.html '<p>Your Name</p><img src="cid:logo" width="200" alt="Logo">'
+gmail send --to alice@example.com --subject "Hi" --body "Hello." --markdown --dry-run
+```
+
+- **Where:** everywhere the HTML signature is added — `send`, `draft create`, `reply`, `forward`, and
+  the `gmail_send` MCP tool. `--dry-run` lists the embedded files as `signatureImages`.
+- **When:** only if the HTML signature is added and uses the image. Text-only messages and
+  `--no-signature` embed nothing.
+- **HTML:** use `cid:<name>` in a `src` or `background` attribute, or a CSS `url()`. Other places, such
+  as `srcset`, are not recognized.
+- **Files:** PNG, JPEG or GIF (checked by contents), up to 1 MB each; they count toward the 25 MB total.
+- **Paths:** absolute, or starting with `~/`. They are not confined to `attachRoot`, because they come
+  from your config rather than from a per-send flag. Locked mode refuses changes to them.
+- **Names:** letters, digits, `-` and `_`. Recipients see `<name>.png`, not the local filename.
+- **Errors:** an image that is missing, unreadable, too large or not a supported type stops the message
+  with exit `2`. So does a `cid:` name with no matching entry, once any image is configured.
+
+Signatures that link to a remote image keep working unchanged.
 
 ## `gmail send` options reference
 

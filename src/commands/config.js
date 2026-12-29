@@ -1,7 +1,8 @@
-import { dirname } from 'node:path';
+import { dirname, isAbsolute } from 'node:path';
 import { resolveSettingsPath } from '../config.js';
 import { readJson, writeJson, getPath, setPath, unsetPath, coerce } from '../lib/jsonfile.js';
 import { InvalidInputError, BoundaryLockedError } from '../lib/errors.js';
+import { IMAGE_NAME } from '../lib/signature-images.js';
 
 const KNOWN_KEYS = new Set([
   'fromName',
@@ -77,8 +78,14 @@ const BOUNDARY_KEYS = new Set([
   'profiles',
 ]);
 
+// `signature.images` (or anything under it) names local files to embed in outgoing mail, outside
+// attachRoot, so it is a boundary setting. So is `signature` as a whole, since replacing or unsetting
+// it drops the images. `signature.text` and `signature.html` are not.
+const isSignatureImageKey = (bare) => /^signature\.images(\.|$)/.test(bare);
+
 function refuseIfLocked(key, deps) {
-  if (BOUNDARY_KEYS.has(bareKey(key).split('.')[0]) && deps.isBoundaryLocked?.()) {
+  const bare = bareKey(key);
+  if ((BOUNDARY_KEYS.has(bare.split('.')[0]) || bare === 'signature' || isSignatureImageKey(bare)) && deps.isBoundaryLocked?.()) {
     throw new BoundaryLockedError(`changing the boundary setting "${key}"`);
   }
 }
@@ -102,6 +109,18 @@ function coerceLocked(key, value) {
   throw new InvalidInputError(`"${key}" must be true or false (got: ${JSON.stringify(value)}).`);
 }
 
+function coerceSignatureImage(key, value) {
+  if (!IMAGE_NAME.test(bareKey(key).slice('signature.images.'.length))) {
+    throw new InvalidInputError(
+      `"${key}" must be signature.images.<name>, where <name> uses only letters, digits, "-" and "_".`,
+    );
+  }
+  if (!value.startsWith('~/') && !isAbsolute(value)) {
+    throw new InvalidInputError(`"${key}" must be an absolute path or start with ~/ (got: ${JSON.stringify(value)}).`);
+  }
+  return value;
+}
+
 const VALIDATORS = { maxRecipients: coerceMaxRecipients, locked: coerceLocked };
 
 export async function runConfigSet(opts, deps) {
@@ -110,11 +129,12 @@ export async function runConfigSet(opts, deps) {
   const profile = deps.resolveProfile(opts.profile);
   const path = resolveSettingsPath(deps.env);
   const config = readJson(path, { readFile: deps.readFile });
-  const validate = VALIDATORS[bareKey(key)];
+  const imageKey = isSignatureImageKey(bareKey(key));
+  const validate = imageKey ? coerceSignatureImage : VALIDATORS[bareKey(key)];
   const v = validate ? validate(key, value) : coerce(value);
   const kp = keyPath(profile, key, config);
   const next = setPath(config, kp, v);
-  const unknownKey = !KNOWN_KEYS.has(bareKey(key)) || undefined;
+  const unknownKey = (!imageKey && !KNOWN_KEYS.has(bareKey(key))) || undefined;
   deps.ensureDir(dirname(path));
   writeJson(path, next, { writeFile: deps.writeFile, mode: 0o600, chmod: deps.chmod, warn: deps.warn });
   return { key, value: v, ...(unknownKey ? { unknownKey: true } : {}), config: next };
