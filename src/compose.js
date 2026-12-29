@@ -3,6 +3,7 @@ import MailComposer from 'nodemailer/lib/mail-composer/index.js';
 import { InvalidInputError } from './lib/errors.js';
 import { renderMarkdown } from './lib/markdown.js';
 import { loadSignatureImages } from './lib/signature-images.js';
+import { selectSignature } from './lib/signatures.js';
 
 const GMAIL_MAX_BYTES = 25 * 1024 * 1024;
 const WARN_BYTES = 20 * 1024 * 1024;
@@ -103,7 +104,7 @@ export function formatFrom(from) {
 /**
  * Assemble a nodemailer message object from already-resolved recipients + opts.
  * Does NOT perform allowlist resolution — callers pass resolved to/cc/bcc.
- * @returns {{ message: object, attachmentsOut: Array<{filename,bytes}>, signatureImages: Array<{filename,bytes}> }}
+ * @returns {{ message: object, attachmentsOut: Array<{filename,bytes}>, signatureImages: Array<{filename,bytes}>, signatureName: string|null }}
  */
 export function buildMessage({ to, cc, bcc }, opts, { profile, creds }, deps) {
   if (opts.markdown && opts.html) {
@@ -118,13 +119,21 @@ export function buildMessage({ to, cc, bcc }, opts, { profile, creds }, deps) {
     if (opts.body) text = opts.body;
     if (opts.html) html = opts.html;
   }
-  const suppressSig = opts.noSignature || opts.signature === false;
-  const sig = (!suppressSig && profile.signature) || null;
+  const selected = selectSignature(profile, opts);
   let images = [];
-  if (sig) {
+  let signatureName = null;
+  if (selected) {
+    const { name, key, sig } = selected;
+    // Judge by the body people see: the HTML one when there is one. A text-only signature on a
+    // message with both parts would otherwise look applied while most recipients never see it.
+    const [kind, content] = html != null ? ['HTML', sig.html] : ['plain-text', sig.text];
+    if (html == null && text == null) {
+      if (opts.signature != null) deps.warn?.(`the message has no body, so signature "${name}" was not added.`);
+    } else if (content) signatureName = name;
+    else if (name != null) deps.warn?.(`signature "${name}" has no ${kind} version, so the ${kind} body was left without it.`);
     if (text != null && sig.text) text = `${text}\n\n${sig.text}`;
     if (html != null && sig.html) {
-      images = loadSignatureImages(sig, deps);
+      images = loadSignatureImages(sig, deps, key);
       html = `${html}${sig.html}`;
     }
   }
@@ -155,5 +164,6 @@ export function buildMessage({ to, cc, bcc }, opts, { profile, creds }, deps) {
     message,
     attachmentsOut: attachments.map(({ filename, bytes }) => ({ filename, bytes })),
     signatureImages: images.map(({ filename, content }) => ({ filename, bytes: content.length })),
+    signatureName,
   };
 }

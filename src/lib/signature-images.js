@@ -2,7 +2,7 @@ import { isAbsolute } from 'node:path';
 import { InvalidInputError } from './errors.js';
 
 const MAX_IMAGE_BYTES = 1024 * 1024;
-export const IMAGE_NAME = /^[A-Za-z0-9_-]+$/;
+export const CONFIG_NAME = /^[A-Za-z0-9_-]+$/;
 
 // Identified by contents, not extension: these files are read from outside attachRoot, so anything
 // that is not really an image (a key file, a config) must never be embedded.
@@ -24,28 +24,29 @@ const CID_REF = /(?:\b(?:src|background)\s*=\s*["']?|\burl\(\s*["']?)\s*cid:([^"
  * Load the images an HTML signature refers to as `cid:<name>` from `signature.images`, as inline
  * nodemailer attachments. Configured images the HTML does not use are not read. With no images
  * configured this is a no-op, so any pre-existing signature HTML passes through untouched.
+ * `key` is the signature's config key, for error messages.
  * @returns {Array<{filename,content,cid,contentType,contentDisposition}>}
  */
-export function loadSignatureImages({ html, images }, deps) {
+export function loadSignatureImages({ html, images }, deps, key = 'signature') {
   if (images == null) return [];
   if (typeof images !== 'object' || Array.isArray(images)) {
-    throw new InvalidInputError('Signature images must be set by name: signature.images.<name> = <path>.');
+    throw new InvalidInputError(`Signature images must be set by name: ${key}.images.<name> = <path>.`);
   }
   if (Object.keys(images).length === 0) return [];
-  if (typeof html !== 'string') throw new InvalidInputError(`signature.html must be text (got: ${JSON.stringify(html)}).`);
+  if (typeof html !== 'string') throw new InvalidInputError(`${key}.html must be text (got: ${JSON.stringify(html)}).`);
   const names = [...new Set([...html.matchAll(CID_REF)].map((m) => m[1]))];
   return names.map((name) => {
     if (!Object.hasOwn(images, name)) {
       throw new InvalidInputError(
-        `The HTML signature uses cid:${name}, but no image is configured for it. Set one with \`gmail config set signature.images.${name} <path>\`.`,
+        `The HTML signature uses cid:${name}, but no image is configured for it. Set one with \`gmail config set ${key}.images.${name} <path>\`.`,
       );
     }
-    return loadImage(name, images[name], deps);
+    return loadImage(name, images[name], deps, key);
   });
 }
 
-function loadImage(name, path, deps) {
-  const fail = (why) => { throw new InvalidInputError(`Signature image "${name}" ${why}`); };
+function loadImage(name, path, deps, key) {
+  const fail = (why) => { throw new InvalidInputError(`Signature image "${name}" (${key}.images) ${why}`); };
   if (typeof path !== 'string' || !isAbsolute(path)) fail(`needs an absolute path or one starting with ~/ (got: ${JSON.stringify(path)}).`);
   let content;
   try {

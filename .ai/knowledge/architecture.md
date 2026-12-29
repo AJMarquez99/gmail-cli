@@ -18,7 +18,7 @@ handlers never import `fs`/`nodemailer`/`imapflow` directly; they receive `deps`
 
 - **Production:** `buildProgram(deps = defaultDeps)` in `src/cli.js` wires the real implementations.
 - **Tests:** pass a hand-built fake `deps` with `vi.fn()` stubs — no real SMTP/IMAP/FS in CI. This
-  is why there are 722 tests across 49 files (`npm run test:run`) and zero network calls.
+  is why there are 781 tests across 50 files (`npm run test:run`) and zero network calls.
 
 If you add a new kind of side effect, add it to `defaultDeps` rather than importing it inline.
 
@@ -70,12 +70,13 @@ objects — they don't print or set exit codes themselves.
 | `lib/permissions.js` | `tightenMode()` — re-chmod a config/allowlist/rules/send-log file to `0600` after every write (self-heals files left at looser modes by older versions) |
 | `lib/sendlog.js` | Append/read the metadata-only send log (JSONL) |
 | `lib/normalize.js` | Normalize a parsed message into the CLI's shape |
+| `lib/signatures.js` | `selectSignature()` — pick the signature: `--signature` → `defaultSignature` → plain `signature`; unknown names throw |
 | `lib/signature-images.js` | `loadSignatureImages()` — load the images an HTML signature uses as inline CID parts (see below) |
 | `lib/markdown.js` | Markdown → inline-styled HTML (for `send --markdown`) |
 | `lib/templates.js` | HTML email styling helpers |
 | `lib/errors.js` | Error classes + exit-code map |
 | `lib/format.js` | All `format*` table renderers |
-| `commands/*` | One file per command group (send/doctor/log/init/login/allow/config/profile/read/label/mark/draft/reply/organize/rules/whoami) |
+| `commands/*` | One file per command group (send/doctor/log/init/login/allow/config/profile/read/label/mark/draft/reply/organize/rules/signature/whoami) |
 | `version.js` | `VERSION` — single source, read from `package.json` (used by CLI `--version` and the MCP server) |
 | `mcp/tools.js` | SDK-agnostic `TOOLS` table (name/description/inputSchema/command/mapArgs) |
 | `mcp/server.js` | MCP SDK binding: `buildMcpServer`/`makeToolHandler`/`startMcpServer` |
@@ -201,7 +202,8 @@ URL by path/href.
 reply and forward need no code of their own, and `draft send` transmits the stored raw message as is.
 Images are a name→path map rather than a list so that `config set` can write them. They bypass
 `attachRoot`, which is why they are type-checked by contents and `signature.images` is a boundary key
-(`isSignatureImageKey` in `commands/config.js`; so is `signature` as a whole, but not `signature.text`/`signature.html`). With no images
+(`isBoundaryKey` in `commands/config.js`). So is every other key under `signature` and `signatures`
+except the `text` and `html` leaves. With no images
 configured the signature HTML is never inspected, so older `cid:` or remote-URL signatures are untouched.
 
 ## Locked boundary mode

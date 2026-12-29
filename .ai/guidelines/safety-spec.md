@@ -223,11 +223,11 @@ Shipped in v1.0.0; SECURITY.md is the normative description, this is how each fi
 - **ATT-1 (MUST)** Attachments resolve against a configured `attachRoot` (default: cwd); a path that
   resolves outside it — lexically or after following symlinks — is refused. This is ACT-4's "no file
   the caller didn't ask for" applied to the filesystem side of a send.
-- **ATT-2 (MUST)** Signature images (`signature.images.<name>`) are exempt from `attachRoot` because they
+- **ATT-2 (MUST)** Signature images (`signature.images.<name>`, `signatures.<name>.images.<image>`) are exempt from `attachRoot` because they
   are owner config, not a per-send argument. In exchange they MUST be PNG/JPEG/GIF by contents (so a
   config edit cannot turn the signature into a channel for arbitrary files), MUST be size-capped, MUST
   be embedded only when the HTML signature refers to them, MUST be a boundary key under LOCK-1, and
-  MUST NOT be settable from MCP.
+  MUST NOT be settable from MCP. MCP MAY choose among configured signatures by name.
 - **ACT-5 (MUST)** `maxRecipients` (default `10`) caps a single send's combined `to`+`cc`+`bcc` count,
   checked before allowlist resolution — reinforces ACT-3 (bounded, visible blast radius) with a hard
   ceiling instead of just a report.

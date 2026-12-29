@@ -45,6 +45,17 @@ export function formatAllowList(result) {
     .join('\n');
 }
 
+export function formatSignatureList(result) {
+  const missing = result.defaultMissing ? [`! default "${result.defaultSignature}" does not exist`] : [];
+  if (!result.signatures.length) return ['(no signatures configured)', ...missing].join('\n');
+  const rows = result.signatures
+    .map((s) => {
+      const has = [s.text && 'text', s.html && 'html', s.images.length && `images: ${s.images.join(', ')}`].filter(Boolean);
+      return `${s.default ? '*' : ' '} ${s.name ?? '(unnamed)'}  ${has.join(', ') || '(empty)'}`;
+    });
+  return [...rows, ...missing].join('\n');
+}
+
 export function formatLog(result) {
   if (!result.entries.length) return '(no sends logged yet)';
   return result.entries

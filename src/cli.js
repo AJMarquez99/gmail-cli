@@ -11,10 +11,11 @@ import { runConfigSet, runConfigGet, runConfigUnset } from './commands/config.js
 import { runProfileAdd, runProfileList, runProfileUse, runProfileRemove, runProfileCaps } from './commands/profile.js';
 import { GmailError, EXIT_CODES } from './lib/errors.js';
 import { enforceCapability } from './capabilities.js';
-import { printJson, formatSend, formatDryRun, formatDoctor, formatAllowList, formatLog, formatInit, formatLogin, formatAllowMutation, formatConfig, formatProfileList, formatProfileMutation, formatProfileCaps, formatReadList, formatShow, formatThread, formatLabelList, formatLabelMutation, formatMark, formatWhoami, formatDraft, formatOrganize, formatCount, formatDownload, formatReply, formatForward, formatRulesMutation, formatRulesList, formatRulesApply, formatRulesXml } from './lib/format.js';
+import { printJson, formatSend, formatDryRun, formatDoctor, formatAllowList, formatLog, formatInit, formatLogin, formatAllowMutation, formatConfig, formatProfileList, formatProfileMutation, formatProfileCaps, formatSignatureList, formatReadList, formatShow, formatThread, formatLabelList, formatLabelMutation, formatMark, formatWhoami, formatDraft, formatOrganize, formatCount, formatDownload, formatReply, formatForward, formatRulesMutation, formatRulesList, formatRulesApply, formatRulesXml } from './lib/format.js';
 import { runReadList, runReadSearch, runReadShow, runReadThread, runReadCount, runReadDownload } from './commands/read.js';
 import { runLabelList, runLabelAdd, runLabelRemove, runLabelCreate, runLabelDelete, runLabelRename } from './commands/label.js';
 import { runMark } from './commands/mark.js';
+import { runSignatureList } from './commands/signature.js';
 import { runWhoami } from './commands/whoami.js';
 import { runDraftCreate, runDraftDelete, runDraftSend } from './commands/draft.js';
 import { runArchive, runMove, runTrash, runDelete } from './commands/organize.js';
@@ -104,6 +105,7 @@ export function buildProgram(deps = defaultDeps) {
     .option('--from-name <name>', 'display name on the From header')
     .option('--in-reply-to <messageId>', 'Message-ID this email replies to (threads it)')
     .option('--references <id>', 'References header id (repeatable; comma-separated ok)', collect, [])
+    .option('--signature <name>', 'append this named signature instead of the default')
     .option('--no-signature', 'do not append the configured signature')
     .option('--attach <path>', 'file attachment (repeatable; comma-separated ok)', collect, [])
     .option('--dry-run', 'assemble and preview the message without sending or logging')
@@ -207,6 +209,13 @@ export function buildProgram(deps = defaultDeps) {
     .option('--deny <buckets>', 'comma-separated buckets to deny (denylist mode)')
     .action(handle(runProfileCaps, { table: formatProfileCaps, args: ['name'] }, deps));
 
+  program
+    .command('signature')
+    .description('Inspect the configured signatures (edit them with `gmail config set`)')
+    .command('list')
+    .description("List the profile's signatures and which one is the default")
+    .action(handle(runSignatureList, { table: formatSignatureList }, deps));
+
   const read = program.command('read').description('Read mail over IMAP');
   read
     .command('list')
@@ -295,6 +304,7 @@ export function buildProgram(deps = defaultDeps) {
     .option('--from-name <name>', 'display name on the From header')
     .option('--in-reply-to <messageId>', 'Message-ID this draft replies to (threads it)')
     .option('--references <id>', 'References header id (repeatable; comma-separated ok)', collect, [])
+    .option('--signature <name>', 'append this named signature instead of the default')
     .option('--no-signature', 'do not append the configured signature')
     .option('--attach <path>', 'file attachment (repeatable; comma-separated ok)', collect, [])
     .action(
@@ -329,6 +339,7 @@ export function buildProgram(deps = defaultDeps) {
     .option('--no-quote', 'do not quote the original message body')
     .option('--draft', 'stage as a draft instead of sending')
     .option('--from-name <name>', 'display name on the From header')
+    .option('--signature <name>', 'append this named signature instead of the default')
     .option('--no-signature', 'do not append the configured signature')
     .option('--attach <path>', 'file attachment (repeatable; comma-separated ok)', collect, [])
     .option('--no-allowlist', 'disable the recipient allowlist for this send')
@@ -354,6 +365,7 @@ export function buildProgram(deps = defaultDeps) {
     .option('--markdown', 'render the body (or stdin) as Markdown → HTML, with a plaintext fallback')
     .option('--no-style', 'with --markdown, skip the inline email styler (raw marked HTML)')
     .option('--from-name <name>', 'display name on the From header')
+    .option('--signature <name>', 'append this named signature instead of the default')
     .option('--no-signature', 'do not append the configured signature')
     .option('--no-allowlist', 'disable the recipient allowlist for this send')
     .option('--no-log', 'do not append this send to the send log')
