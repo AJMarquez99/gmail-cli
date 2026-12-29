@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.3] - 2026-12-29
+
+Bug fix and security patch release.
+
+### Fixed
+- A stalled IMAP connection could crash the process instead of retrying. Closing the abandoned client
+  makes imapflow emit an `error` event (e.g. `NoConnection`), and no listener was attached. The retry
+  now runs, and a second stall reports the normal timeout error (exit 1).
+
+### Security
+- `mailparser` 3.12.4 → 3.15.17 (high; direct dependency, floor raised to `^3.15.17`): no longer depends
+  on the vulnerable `domutils` (excessive CPU use and stack overflow on deeply nested HTML,
+  GHSA-42h4-gpjh-8xhf and related). This applies to reading untrusted HTML mail.
+- `cross-spawn` 7.0.6 → 7.1.2 (critical, Windows only; GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh,
+  GHSA-w3gc-668g-rf8f, via the SDK): command and argument injection when spawning processes.
+- `hono` 4.13.13 → 4.13.28 and `@hono/node-server` 2.1.5 → 2.2.0 (moderate, via the SDK): HTTP routing
+  and server fixes. gmail-mcp runs over stdio only and serves no HTTP.
+- `vite` 8.3.5 → 8.4.6 (critical, dev-only; GHSA-p4f5-76q4-ffq7): dev-server remote code execution.
+
 ## [1.0.2] - 2026-10-28
 
 Security patch release. No behavior changes.

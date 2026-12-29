@@ -32,6 +32,10 @@ export async function openImapClient(deps, creds, imapOpts = {}, {
 } = {}) {
   for (let attempt = 0; ; attempt++) {
     const client = deps.createImapClient(creds, imapOpts);
+    // An 'error' event with no listener kills the process, and close() on a stalled client emits one
+    // (its pending command is rejected). Nothing is hidden by ignoring the event: imapflow also closes
+    // the connection, so in-flight and later commands reject to their callers.
+    client.on?.('error', () => {});
     let timer;
     const deadline = new Promise((resolve) => { timer = setTimeout(() => resolve(TIMEOUT), timeoutMs); });
     // Belt-and-braces: keep an abandoned attempt from ever surfacing as unhandled, independent of
