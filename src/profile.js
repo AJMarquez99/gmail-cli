@@ -16,6 +16,11 @@ function resolveSignature(signature, home) {
   return { ...signature, images: Object.fromEntries(expanded) };
 }
 
+function resolveSignatures(signatures, home) {
+  if (signatures == null || typeof signatures !== 'object') return {};
+  return Object.fromEntries(Object.entries(signatures).map(([name, s]) => [name, resolveSignature(s, home)]));
+}
+
 /**
  * Resolve `maxRecipients` from a raw config value: absent → default 10; present must coerce
  * (via Number()) to an integer >= 1 (a numeric string like "5" is fine) or resolution fails
@@ -46,6 +51,8 @@ export function resolveProfile({ env = process.env, config = {}, name } = {}) {
       fromName: config.fromName || null,
       replyTo: config.replyTo || null,
       signature: resolveSignature(config.signature, home),
+      signatures: resolveSignatures(config.signatures, home),
+      defaultSignature: config.defaultSignature ?? null,
       allowlistEnforce: config.allowlist ? config.allowlist.enforce !== false : true,
       sendLog: config.sendLog || {},
       attachRoot: expand(config.attachRoot, home) || null,
@@ -77,6 +84,8 @@ export function resolveProfile({ env = process.env, config = {}, name } = {}) {
     fromName: p.fromName || null,
     replyTo: p.replyTo || null,
     signature: resolveSignature(p.signature, home),
+    signatures: resolveSignatures(p.signatures, home),
+    defaultSignature: p.defaultSignature ?? null,
     allowlistEnforce: p.allowlist ? p.allowlist.enforce !== false : true,
     sendLog: p.sendLog || {},
     attachRoot: expand(p.attachRoot, home) || null,

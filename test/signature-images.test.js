@@ -160,7 +160,7 @@ describe('commands carry the signature image', () => {
     };
     return {
       ...fsDeps(), sent, appended,
-      resolveProfile: () => ({ name: 'p', legacy: true, signature: sig(), sendLog: { enabled: false }, imap: {}, allowlistEnforce: true }),
+      resolveProfile: () => ({ name: 'p', legacy: true, signature: sig(), signatures: { short: { text: '-- Short' } }, sendLog: { enabled: false }, imap: {}, allowlistEnforce: true }),
       resolveCredentials: () => ({ user: 'me@x.com', appPassword: 'x' }),
       loadAllowlist: () => ({ recipients: [{ email: 'bob@x.com' }] }),
       createImapClient: () => client,
@@ -199,6 +199,16 @@ describe('commands carry the signature image', () => {
     expect(cids(d.sent[0])).toEqual(['logo']);
     await runReply({ uid: 7, body: 'ok', markdown: true, draft: true }, d);
     expect(await inlineOf(d.appended[0])).toEqual(['logo']);
+  });
+  it('draft create, reply, reply --draft and forward use the --signature that was chosen', async () => {
+    const d = cmdDeps();
+    await runDraftCreate({ to: 'bob@x.com', body: 'hi', signature: 'short' }, d);
+    await runReply({ uid: 7, body: 'hi', signature: 'short', draft: true }, d);
+    await runReply({ uid: 7, body: 'hi', signature: 'short' }, d);
+    await runForward({ uid: 7, to: 'bob@x.com', body: 'hi', signature: 'short' }, d);
+    const texts = [...(await Promise.all(d.appended.map((r) => simpleParser(r)))), ...d.sent].map((m) => m.text.trimEnd());
+    expect(texts).toHaveLength(4);
+    for (const t of texts) expect(t.endsWith('-- Short')).toBe(true);
   });
   it('forward keeps the original attachments as well', async () => {
     const d = cmdDeps();
