@@ -239,3 +239,46 @@ describe('profile-qualified keys', () => {
     expect(out.unknownKey).toBeFalsy();
   });
 });
+
+describe('signature.images.<name>', () => {
+  it('sets a named image path as a known key', async () => {
+    const d = deps();
+    const out = await runConfigSet({ key: 'signature.images.logo', value: '~/logo.png' }, d);
+    expect(out.unknownKey).toBeFalsy();
+    expect(written(d)).toEqual({ signature: { images: { logo: '~/logo.png' } } });
+  });
+  it.each([
+    ['signature.images', '/logo.png'],
+    ['signature.images.', '/logo.png'],
+    ['signature.images.logo.png', '/logo.png'],
+    ['signature.images.my logo', '/logo.png'],
+    ['signature.images.logo', 'logo.png'],
+    ['signature.images.logo', ''],
+  ])('rejects %s = "%s" with exit 2 and writes nothing', async (key, value) => {
+    const d = deps();
+    const err = await runConfigSet({ key, value }, d).catch((e) => e);
+    expect(err.exitCode).toBe(2);
+    expect(d.writeFile).not.toHaveBeenCalled();
+  });
+  it.each(['signature.images.logo', 'signature.images', 'profiles.work.signature.images.logo', 'signature', 'profiles.work.signature'])(
+    'refuses set and unset of %s while locked (exit 3)', async (key) => {
+      const cfg = { profiles: { work: {} } };
+      const d = { ...deps({ file: JSON.stringify(cfg), config: cfg }), isBoundaryLocked: () => true };
+      expect((await runConfigSet({ key, value: '/x.png' }, d).catch((e) => e)).exitCode).toBe(3);
+      expect((await runConfigUnset({ key }, d).catch((e) => e)).exitCode).toBe(3);
+      expect(d.writeFile).not.toHaveBeenCalled();
+    });
+  it.each([['logo', 'logo.png'], ['my logo', '/logo.png']])(
+    'validates the fully-qualified profile form too (%s = %s)', async (name, value) => {
+      const cfg = { profiles: { work: {} } };
+      const d = deps({ file: JSON.stringify(cfg), config: cfg });
+      const err = await runConfigSet({ key: `profiles.work.signature.images.${name}`, value }, d).catch((e) => e);
+      expect(err.exitCode).toBe(2);
+      expect(d.writeFile).not.toHaveBeenCalled();
+    });
+  it('still allows the signature text and HTML to change while locked', async () => {
+    const d = { ...deps(), isBoundaryLocked: () => true };
+    await runConfigSet({ key: 'signature.html', value: '<p>x</p>' }, d);
+    expect(written(d)).toEqual({ signature: { html: '<p>x</p>' } });
+  });
+});

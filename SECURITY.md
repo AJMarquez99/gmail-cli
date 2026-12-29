@@ -49,7 +49,7 @@ an unchecked path.
 Locking the boundary (`GMAIL_CLI_LOCKED=1`, or `gmail config set locked true`) makes the CLI refuse
 every agent-reachable action that could widen or disable the boundary itself: editing the
 allowlist, changing boundary-related config keys (`allowlist.*`, `allowlistPath`,
-`credentialsPath`, `attachRoot`, `maxRecipients`, `capabilities`, `deny`, `profiles`, `locked`),
+`credentialsPath`, `attachRoot`, `maxRecipients`, `capabilities`, `deny`, `profiles`, `signature.images` (or `signature` as a whole), `locked`),
 `gmail login`, adding/removing profiles or changing their capability scope, and any send that tries to bypass enforcement. All of these refuse with
 exit `3` while locked; reading, enforced sends, drafting, and non-boundary config are unaffected.
 
@@ -72,6 +72,13 @@ refused (`InvalidInputError`, exit `2`), including a symlink *inside* the root w
 points outside it (e.g. `ln -s ~/.ssh/id_rsa ./a.pdf`). An `attachRoot` that resolves to the
 filesystem root (lexically or via a symlink) is refused outright, since that would make the
 confinement check vacuous. See `buildAttachments` in `src/compose.js`.
+
+**One exception: signature images.** Files named in `signature.images` are read from wherever the
+config points, because they are the owner's persistent setting rather than a per-send argument. The
+exception is bounded: only PNG, JPEG and GIF files (identified by contents) of at most 1 MB are
+embedded, only when the HTML signature uses them, and changing them through the CLI is refused in
+locked mode. If not locked, an agent that can run `gmail config set` can choose which image is
+embedded. See `src/lib/signature-images.js`.
 
 ### 5. No implicit file/URL access in the mail composer
 

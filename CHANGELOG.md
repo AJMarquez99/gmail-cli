@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-29
+
+### Added
+- **Signature images.** `signature.images.<name>` embeds a local PNG, JPEG or GIF (up to 1 MB) inline
+  wherever `signature.html` uses `cid:<name>`: `send`, `draft create`, `reply`, `forward` and the
+  `gmail_send` MCP tool. `--dry-run` lists them as `signatureImages`. Remote-URL signatures are unchanged.
+
+### Security
+- Signature images are read from the configured path and are not confined to `attachRoot`. They must be
+  real images by file contents, and locked mode refuses changes to `signature.images`.
+
 ## [1.0.3] - 2026-12-29
 
 Bug fix and security patch release.
