@@ -8,6 +8,19 @@ import { resolveCapabilities } from './capabilities.js';
 
 const expand = (p, home) => (p && p.startsWith('~') ? join(home, p.slice(1)) : p);
 
+/** Expand `~` in signature image paths. Shape and file checks happen when an image is actually used. */
+function resolveSignature(signature, home) {
+  const images = signature?.images;
+  if (images == null || typeof images !== 'object' || Array.isArray(images)) return signature || null;
+  const expanded = Object.entries(images).map(([name, p]) => [name, typeof p === 'string' ? expand(p, home) : p]);
+  return { ...signature, images: Object.fromEntries(expanded) };
+}
+
+function resolveSignatures(signatures, home) {
+  if (signatures == null || typeof signatures !== 'object') return {};
+  return Object.fromEntries(Object.entries(signatures).map(([name, s]) => [name, resolveSignature(s, home)]));
+}
+
 /**
  * Resolve `maxRecipients` from a raw config value: absent → default 10; present must coerce
  * (via Number()) to an integer >= 1 (a numeric string like "5" is fine) or resolution fails
@@ -37,7 +50,9 @@ export function resolveProfile({ env = process.env, config = {}, name } = {}) {
       rulesPath: resolveRulesPath(env),
       fromName: config.fromName || null,
       replyTo: config.replyTo || null,
-      signature: config.signature || null,
+      signature: resolveSignature(config.signature, home),
+      signatures: resolveSignatures(config.signatures, home),
+      defaultSignature: config.defaultSignature ?? null,
       allowlistEnforce: config.allowlist ? config.allowlist.enforce !== false : true,
       sendLog: config.sendLog || {},
       attachRoot: expand(config.attachRoot, home) || null,
@@ -68,7 +83,9 @@ export function resolveProfile({ env = process.env, config = {}, name } = {}) {
     rulesPath: expand(p.rulesPath, home) || join(dir, `rules-${selected}.json`),
     fromName: p.fromName || null,
     replyTo: p.replyTo || null,
-    signature: p.signature || null,
+    signature: resolveSignature(p.signature, home),
+    signatures: resolveSignatures(p.signatures, home),
+    defaultSignature: p.defaultSignature ?? null,
     allowlistEnforce: p.allowlist ? p.allowlist.enforce !== false : true,
     sendLog: p.sendLog || {},
     attachRoot: expand(p.attachRoot, home) || null,

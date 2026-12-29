@@ -361,7 +361,7 @@ While locked, these all refuse with **exit `3`** (nothing is written or sent):
 - `gmail allow add` / `gmail allow remove`
 - `gmail login`
 - `gmail config set|unset` of a boundary key — `allowlist.*`, `allowlistPath`, `credentialsPath`,
-  `attachRoot`, `maxRecipients`, `capabilities`, `deny`, `profiles`, and `locked` itself (also when
+  `attachRoot`, `maxRecipients`, `capabilities`, `deny`, `profiles`, `signature.images` (or `signature` as a whole), the same for named `signatures.<name>`, and `locked` itself (also when
   written as a fully-qualified `profiles.<name>.<key>`)
 - `gmail profile add` / `gmail profile remove` / `gmail profile caps --allow|--deny`
 - any send with enforcement off: `--no-allowlist`, or a profile whose `allowlist.enforce` is `false`
@@ -542,7 +542,7 @@ gmail reply 17 --no-quote --body "..."
 ```
 
 `reply` is `send` by default and `draft` with `--draft` (a dynamic capability). Other flags:
-`--html`, `--markdown`/`--no-style`, `--from-name`, `--no-signature`, `--attach`, `--no-allowlist`,
+`--html`, `--markdown`/`--no-style`, `--from-name`, `--signature`, `--no-signature`, `--attach`, `--no-allowlist`,
 `--no-log`, `--mailbox` (source mailbox, default `INBOX`).
 
 ### Forward
@@ -553,7 +553,7 @@ gmail forward 17 --to bob@example.com --body "FYI — see below."
 ```
 
 Flags: `--to` (repeatable/comma-separated), `--body` (optional intro), `--markdown`/`--no-style`,
-`--from-name`, `--no-signature`, `--no-allowlist`, `--no-log`, `--mailbox`.
+`--from-name`, `--signature`, `--no-signature`, `--no-allowlist`, `--no-log`, `--mailbox`.
 
 ## Organize
 
@@ -753,11 +753,70 @@ never written to logs, and never passed as a CLI flag. It flows directly from th
 | `replyTo` | Default `Reply-To` address | `--reply-to` |
 | `signature.text` | Plain-text signature appended after a blank line | `--no-signature` |
 | `signature.html` | HTML signature appended after a blank line | `--no-signature` |
+| `signature.images.<name>` | Local image embedded inline when `signature.html` uses `cid:<name>` — see [Signature images](#signature-images) | `--no-signature` |
+| `signatures.<name>.text`, `.html`, `.images.<image>` | Named signatures — see [Multiple signatures](#multiple-signatures) | `--signature <name>` |
+| `defaultSignature` | Named signature to use when `--signature` is not given (default: the plain `signature`) | `--signature <name>`, `--no-signature` |
 | `sendLog.enabled` | `false` disables the send log globally | `--no-log` (per-send) |
 | `sendLog.logBody` | `true` includes body text in every log entry | `--log-body` (per-send) |
 | `allowlist.enforce` | `false` disables allowlist enforcement globally (default: `true`) | `--no-allowlist` (per-send) |
 | `attachRoot` | Directory `--attach` paths are confined to (default: the current directory); `~` expands to `$HOME`. Refused outright if it resolves to the filesystem root. | none — set per-send paths relative to it instead |
 | `maxRecipients` | Hard cap on to+cc+bcc combined for a single transmission (default: `10`); refused with exit `2` if exceeded. Enforced centrally, so it covers `send`, `reply`, `forward`, and `draft send` alike. Must be an integer >= 1 — `gmail config set maxRecipients <n>` rejects a non-integer, zero, or negative value with exit `2` and writes nothing; a value that reaches this state anyway (e.g. a hand-edited config file) fails closed with exit `2` the next time a profile is resolved, rather than silently disabling the cap. | none — split the send, or raise the cap |
+
+### Multiple signatures
+
+Besides the plain `signature`, a profile can have any number of named ones, each with its own text,
+HTML and images:
+
+```bash
+gmail config set signatures.short.text "Sam"
+gmail config set signatures.sales.text "Sam, Sales"
+gmail config set signatures.sales.html '<p>Sam, Sales</p>'
+
+gmail signature list                 # what is configured, and which one is the default
+gmail send --to alice@example.com --subject "Hi" --body "Hello." --signature sales
+gmail config set defaultSignature sales
+```
+
+If a value starts with `--`, put a bare `--` before the key: `gmail config set -- signature.text "-- Sam"`.
+
+- **Which one is used:** `--signature <name>`, else `defaultSignature`, else the plain `signature`.
+  `--no-signature` adds none. Once `defaultSignature` is set, the plain `signature` is not used; give it
+  a name if you still want to pick it.
+- **Where:** `send`, `draft create`, `reply`, `forward`, and the `signature` argument of the `gmail_send`
+  MCP tool. MCP can choose a signature but not edit one.
+- **Profiles:** each profile has its own signatures and default (`profiles.<name>.signatures.*`).
+- **Unknown names** stop the message with exit `2` and list the valid ones. There is no fallback.
+- **Text and HTML are separate:** a text-only message uses the signature's text, an HTML message its HTML.
+  If a named signature has no HTML version, an HTML or Markdown message's HTML body goes out without it,
+  with a warning on stderr. The same applies to a text-only message and its text.
+
+### Signature images
+
+Embed a logo in the message itself instead of linking to a remote image. Name the image, then use
+that name as a `cid:` source in the HTML signature:
+
+```bash
+gmail config set signature.images.logo ~/images/logo.png
+gmail config set signature.html '<p>Your Name</p><img src="cid:logo" width="200" alt="Logo">'
+gmail send --to alice@example.com --subject "Hi" --body "Hello." --markdown --dry-run
+```
+
+- **Where:** everywhere the HTML signature is added — `send`, `draft create`, `reply`, `forward`, and
+  the `gmail_send` MCP tool. `--dry-run` lists the embedded files as `signatureImages`.
+- **When:** only if the HTML signature is added and uses the image. Text-only messages and
+  `--no-signature` embed nothing.
+- **HTML:** use `cid:<name>` in a `src` or `background` attribute, or a CSS `url()`. Other places, such
+  as `srcset`, are not recognized.
+- **Files:** PNG, JPEG or GIF (checked by contents), up to 1 MB each; they count toward the 25 MB total.
+- **Paths:** absolute, or starting with `~/`. They are not confined to `attachRoot`, because they come
+  from your config rather than from a per-send flag. Locked mode refuses changes to them.
+- **Names:** letters, digits, `-` and `_`. Recipients see `<name>.png`, not the local filename.
+- **Errors:** an image that is missing, unreadable, too large or not a supported type stops the message
+  with exit `2`. So does a `cid:` name with no matching entry, once any image is configured.
+
+For a named signature, use `signatures.<name>.images.<image>`. Images are not shared between signatures.
+
+Signatures that link to a remote image keep working unchanged.
 
 ## `gmail send` options reference
 
@@ -776,6 +835,7 @@ never written to logs, and never passed as a CLI flag. It flows directly from th
 | `--reply-to <addr>` | `Reply-To` address (overrides `config.replyTo`) |
 | `--in-reply-to <messageId>` | `In-Reply-To` header; threads the email in Gmail |
 | `--references <id>` | `References` header entry (repeatable; comma-separated ok) |
+| `--signature <name>` | Append this named signature instead of the default |
 | `--no-signature` | Do not append the configured signature |
 | `--dry-run` | Assemble and preview the message without sending or logging; reports would-be-blocked recipients |
 | `--log-body` | Include body text in this send's log entry (overrides `config.sendLog.logBody`) |

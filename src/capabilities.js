@@ -88,6 +88,7 @@ export const COMMAND_CAPABILITY = {
   whoami: null,
   log: null,
   'allow list': null,
+  'signature list': null,
   'allow add': null,
   'allow remove': null,
   'config set': null,

@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-29
+
+### Added
+- **Multiple signatures per profile.** Add named ones as `signatures.<name>.text`, `.html` and
+  `.images.<image>`, and pick one with `--signature <name>` on `send`, `draft create`, `reply` and
+  `forward`, or the `signature` argument of the `gmail_send` MCP tool. `defaultSignature` sets which is
+  used otherwise, and `gmail signature list` shows them. The plain `signature` works as before.
+- **Signature images.** `signature.images.<name>` embeds a local PNG, JPEG or GIF (up to 1 MB) inline
+  wherever `signature.html` uses `cid:<name>`: `send`, `draft create`, `reply`, `forward` and the
+  `gmail_send` MCP tool. `--dry-run` lists them as `signatureImages`. Remote-URL signatures are unchanged.
+
+### Security
+- Signature images are read from the configured path and are not confined to `attachRoot`. They must be
+  real images by file contents, and locked mode refuses changes to `signature.images` and `signatures.<name>.images`.
+
 ## [1.0.3] - 2026-12-29
 
 Bug fix and security patch release.

@@ -1,13 +1,15 @@
-import { dirname } from 'node:path';
+import { dirname, isAbsolute } from 'node:path';
 import { resolveSettingsPath } from '../config.js';
 import { readJson, writeJson, getPath, setPath, unsetPath, coerce } from '../lib/jsonfile.js';
 import { InvalidInputError, BoundaryLockedError } from '../lib/errors.js';
+import { CONFIG_NAME } from '../lib/signature-images.js';
 
 const KNOWN_KEYS = new Set([
   'fromName',
   'replyTo',
   'signature.text',
   'signature.html',
+  'defaultSignature',
   'sendLog.enabled',
   'sendLog.logBody',
   'allowlist.enforce',
@@ -77,8 +79,17 @@ const BOUNDARY_KEYS = new Set([
   'profiles',
 ]);
 
+// `signature.images` (or anything under it) names local files to embed in outgoing mail, outside
+// attachRoot, so it is a boundary setting, and so is any parent key whose change would drop the images.
+// The same goes for named signatures (`signatures.<name>`). Only the text and html leaves, and
+// `defaultSignature` (a choice among signatures the owner already set up), stay open while locked.
+const isSignatureKey = (bare) => /^signatures?(\.|$)/.test(bare);
+const isSignatureContent = (bare) => /^(signature|signatures\.[^.]+)\.(text|html)$/.test(bare);
+const isBoundaryKey = (bare) =>
+  BOUNDARY_KEYS.has(bare.split('.')[0]) || (isSignatureKey(bare) && !isSignatureContent(bare));
+
 function refuseIfLocked(key, deps) {
-  if (BOUNDARY_KEYS.has(bareKey(key).split('.')[0]) && deps.isBoundaryLocked?.()) {
+  if (isBoundaryKey(bareKey(key)) && deps.isBoundaryLocked?.()) {
     throw new BoundaryLockedError(`changing the boundary setting "${key}"`);
   }
 }
@@ -102,7 +113,43 @@ function coerceLocked(key, value) {
   throw new InvalidInputError(`"${key}" must be true or false (got: ${JSON.stringify(value)}).`);
 }
 
-const VALIDATORS = { maxRecipients: coerceMaxRecipients, locked: coerceLocked };
+function coerceSignatureImage(key, value, image = bareKey(key).slice('signature.images.'.length)) {
+  if (!CONFIG_NAME.test(image)) {
+    throw new InvalidInputError(
+      `"${key}" must end in images.<name>, where <name> uses only letters, digits, "-" and "_".`,
+    );
+  }
+  if (!value.startsWith('~/') && !isAbsolute(value)) {
+    throw new InvalidInputError(`"${key}" must be an absolute path or start with ~/ (got: ${JSON.stringify(value)}).`);
+  }
+  return value;
+}
+
+// `signatures.<name>.…` is checked strictly: a typo there would otherwise be written and then ignored.
+// Text and HTML stay strings, so a value of "true" is not turned into a boolean.
+function coerceNamedSignature(key, value) {
+  const [, name, field, ...rest] = bareKey(key).split('.');
+  if (CONFIG_NAME.test(name ?? '')) {
+    if (field === 'images') return coerceSignatureImage(key, value, rest.join('.'));
+    if ((field === 'text' || field === 'html') && rest.length === 0) return value;
+  }
+  throw new InvalidInputError(
+    `"${key}" must be signatures.<name>.text, .html or .images.<image>, where <name> uses only letters, digits, "-" and "_".`,
+  );
+}
+
+function coerceSignatureName(key, value) {
+  if (CONFIG_NAME.test(value)) return value;
+  throw new InvalidInputError(`"${key}" must be a signature name: letters, digits, "-" and "_" (got: ${JSON.stringify(value)}).`);
+}
+
+const VALIDATORS = { maxRecipients: coerceMaxRecipients, locked: coerceLocked, defaultSignature: coerceSignatureName };
+
+function validatorFor(bare) {
+  if (/^signatures(\.|$)/.test(bare)) return coerceNamedSignature;
+  if (/^signature\.images(\.|$)/.test(bare)) return coerceSignatureImage;
+  return VALIDATORS[bare];
+}
 
 export async function runConfigSet(opts, deps) {
   const { key, value } = opts;
@@ -110,11 +157,11 @@ export async function runConfigSet(opts, deps) {
   const profile = deps.resolveProfile(opts.profile);
   const path = resolveSettingsPath(deps.env);
   const config = readJson(path, { readFile: deps.readFile });
-  const validate = VALIDATORS[bareKey(key)];
+  const validate = validatorFor(bareKey(key));
   const v = validate ? validate(key, value) : coerce(value);
   const kp = keyPath(profile, key, config);
   const next = setPath(config, kp, v);
-  const unknownKey = !KNOWN_KEYS.has(bareKey(key)) || undefined;
+  const unknownKey = (!validate && !KNOWN_KEYS.has(bareKey(key))) || undefined;
   deps.ensureDir(dirname(path));
   writeJson(path, next, { writeFile: deps.writeFile, mode: 0o600, chmod: deps.chmod, warn: deps.warn });
   return { key, value: v, ...(unknownKey ? { unknownKey: true } : {}), config: next };
