@@ -241,7 +241,8 @@ export function formatWhoami(r) {
 
 export function formatDraft(r) {
   const verb = { 'draft-created': 'created', 'draft-deleted': 'deleted', 'draft-sent': 'sent' }[r.action] || r.action;
-  return `draft ${verb} (uid ${r.uid}) → ${(r.to || []).join(', ')} · ${r.subject}`;
+  const left = r.draftDeleted === false ? ' (draft not deleted; do not send again)' : '';
+  return `draft ${verb} (uid ${r.uid}) → ${(r.to || []).join(', ')} · ${r.subject}${left}`;
 }
 
 export function formatOrganize(r) {
