@@ -523,6 +523,8 @@ gmail draft delete 42
 **Notes:** `draft send` transmits to the recipients stored in the draft **at create time** (editing
 the draft elsewhere is honored; the allowlist is checked against those stored recipients on send). A
 `Bcc` saved into a draft is not visible in Gmail's draft UI but **is** sent when the draft is sent.
+If the message goes out but its draft can't be deleted, the command still succeeds with
+`draftDeleted: false` and a warning. Don't send that draft again.
 
 ### Reply
 
@@ -586,7 +588,9 @@ gmail delete 17 --permanent    # refuses without --permanent; points you to `tra
 `mark` requires exactly one action flag. `archive`/`move`/`mark`/`label create|delete|rename` need
 the `organize` capability; `trash`/`delete` need `delete`; `read count`/`read download` need `read`. **Permanent `delete` always requires
 `--permanent`** on top of the `delete` capability — there is no interactive confirmation (it would
-not fit the JSON/agentic model), so `--permanent` is the explicit intent guard.
+not fit the JSON/agentic model), so `--permanent` is the explicit intent guard. It works by moving the
+message to Trash, removing it from there and checking that it is gone. If that last step fails, the
+command exits `1` and gives the message's uid in Trash.
 
 ## Rules engine (local filters)
 

@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] - 2026-12-29
+
+### Fixed
+- **`delete --permanent` now really deletes.** From any mailbox except Trash it could report `deleted`
+  while Gmail only archived the message, leaving it in All Mail. It now moves the message to Trash,
+  expunges it there and checks that it is gone. Messages "deleted" by earlier versions may still be in
+  All Mail.
+- `draft delete` could report success while the draft stayed in Drafts. It uses the same verified delete.
+- Deleting a uid that isn't in the mailbox is now an error (exit 2) instead of a success. A message that
+  reaches Trash but can't be removed or confirmed gone is exit 1, and the error gives its uid there.
+- `draft send` no longer hides, or fails on, a draft it can't delete after sending. The send still
+  succeeds and is logged, a warning says not to send it again, and the result reports `draftDeleted`.
+
 ## [1.1.0] - 2026-12-29
 
 ### Added

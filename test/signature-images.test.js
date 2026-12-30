@@ -157,6 +157,8 @@ describe('commands carry the signature image', () => {
       async *fetch() { yield { uid: 7, source: Buffer.from(source) }; },
       append: async (_m, raw) => { appended.push(raw); return { uid: 9 }; },
       messageDelete: async () => true,
+      messageMove: async (uid) => ({ uidMap: new Map([[uid, uid + 900]]) }),
+      search: async () => [],
     };
     return {
       ...fsDeps(), sent, appended,

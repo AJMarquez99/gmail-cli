@@ -51,6 +51,8 @@ function makeDeps({ throwInOp = false } = {}) {
       if (throwInOp) throw new Error('messageDelete exploded');
       this._messageDeletes.push({ uid, opts });
     },
+
+    async search() { return []; }, // the post-delete check: nothing left
   };
 
   return {
@@ -189,7 +191,8 @@ describe('runDelete — with --permanent', () => {
     const result = await runDelete({ uid: '7', permanent: true, mailbox: 'INBOX' }, deps);
     expect(result).toEqual({ uid: 7, mailbox: 'INBOX', action: 'deleted' });
     expect(deps._client._messageDeletes).toHaveLength(1);
-    expect(deps._client._messageDeletes[0].uid).toBe(7);
+    expect(deps._client._messageMoves[0]).toMatchObject({ uid: 7, destination: '[Gmail]/Trash' });
+    expect(deps._client._messageDeletes[0].uid).toBe(907); // its uid in Trash
   });
 
   it('calls connect() and logout() on success', async () => {
@@ -200,7 +203,8 @@ describe('runDelete — with --permanent', () => {
   });
 
   it('calls logout() even when messageDelete throws', async () => {
-    const deps = makeDeps({ throwInOp: true });
+    const deps = makeDeps();
+    deps._client.messageDelete = async () => { throw new Error('messageDelete exploded'); };
     await expect(runDelete({ uid: '7', permanent: true, mailbox: 'INBOX' }, deps)).rejects.toThrow('messageDelete exploded');
     expect(deps._client.loggedOut).toBe(true);
   });
@@ -278,6 +282,7 @@ describe('CLI integration — delete with --permanent', () => {
       outSpy.mockRestore();
     }
     expect(deps._client._messageDeletes).toHaveLength(1);
-    expect(deps._client._messageDeletes[0].uid).toBe(7);
+    expect(deps._client._messageMoves[0]).toMatchObject({ uid: 7, destination: '[Gmail]/Trash' });
+    expect(deps._client._messageDeletes[0].uid).toBe(907); // its uid in Trash
   });
 });
