@@ -47,14 +47,23 @@ export async function runDraftSend(opts, deps) {
     const envelope = { from: creds.user, to: [...to, ...cc, ...bcc] };
     const info = await deps.createTransport(creds).sendMail({ raw, envelope });
 
-    // 4. Delete the draft (only reached when send succeeds).
-    await deleteMessage(client, { uid: opts.uid, mailbox: DRAFTS });
+    // 4. Delete the draft (only reached when send succeeds). The mail is already out, so a failed
+    // cleanup must not look like a failed send: that would invite a retry and a duplicate.
+    let draftDeleted = true;
+    try {
+      await deleteMessage(client, { uid: opts.uid, mailbox: DRAFTS });
+    } catch (err) {
+      draftDeleted = false;
+      const warn = deps.warn ?? ((m) => process.stderr.write(`warn: ${m}\n`));
+      warn(`The message was sent, but its draft was not fully deleted. Do not send it again; check Drafts and Trash. (${err.message})`);
+    }
 
     logSend({ from: creds.user, to, cc, bcc, subject: parsed.subject || '', messageId: info.messageId },
       opts, { profile }, deps);
     return { action: 'draft-sent', uid: Number(opts.uid), to, cc, bcc, subject: parsed.subject || '',
-      messageId: info.messageId, accepted: info.accepted || [] };
+      messageId: info.messageId, accepted: info.accepted || [], draftDeleted };
   } finally {
-    await client.logout();
+    // A dead connection makes logout() reject, which would turn a completed send into a failure.
+    try { await client.logout(); } catch { /* already disconnected */ }
   }
 }

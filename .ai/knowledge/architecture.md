@@ -184,6 +184,13 @@ a label, and `\Seen` (a real IMAP flag), are unaffected. The flag/label writers 
 result — imapflow's STORE gives no per-UID confirmation to check — so treat their success as
 "command accepted", not "state confirmed". A new MOVE-style writer must go through `moveVerified`.
 
+**Permanent delete goes through Trash.** By default, Gmail treats an expunge outside Trash as "drop this
+mailbox's label": from INBOX it archives (the message stays in All Mail), and it has been seen to answer
+OK while leaving a draft in place. `deleteMessage` therefore does a `moveVerified` MOVE to Trash, expunges
+only the resulting uid there, and searches for that uid to confirm it is gone. `messageDelete` returning
+`true` is not proof. `draft send` catches a failed cleanup (`draftDeleted: false` plus a warning), because
+an error after the mail has gone out would invite a duplicate send.
+
 ## Attachment confinement
 
 `buildAttachments` (`src/compose.js`) resolves every `--attach` path against a configured `attachRoot`

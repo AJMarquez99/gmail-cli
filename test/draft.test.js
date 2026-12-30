@@ -159,6 +159,7 @@ describe('runDraftDelete', () => {
   it('opens Drafts and deletes the message by UID', async () => {
     const mailboxOpenCalls = [];
     const deleteMessageCalls = [];
+    const moveCalls = [];
     const client = {
       connected: false,
       loggedOut: false,
@@ -174,6 +175,11 @@ describe('runDraftDelete', () => {
       async messageDelete(uid, opts) {
         deleteMessageCalls.push({ uid, opts });
       },
+      async messageMove(uid, destination) {
+        moveCalls.push({ uid, destination });
+        return { uidMap: new Map([[uid, uid + 900]]) };
+      },
+      async search() { return []; },
     };
     const deps = {
       resolveProfile: vi.fn(() => ({
@@ -194,10 +200,10 @@ describe('runDraftDelete', () => {
     const { runDraftDelete } = await import('../src/commands/draft.js');
     const result = await runDraftDelete({ uid: '42' }, deps);
 
-    expect(mailboxOpenCalls).toHaveLength(1);
-    expect(mailboxOpenCalls[0]).toBe('[Gmail]/Drafts');
+    expect(mailboxOpenCalls).toEqual(['[Gmail]/Drafts', '[Gmail]/Trash']);
+    expect(moveCalls).toEqual([{ uid: 42, destination: '[Gmail]/Trash' }]);
     expect(deleteMessageCalls).toHaveLength(1);
-    expect(deleteMessageCalls[0]).toEqual({ uid: 42, opts: { uid: true } });
+    expect(deleteMessageCalls[0]).toEqual({ uid: 942, opts: { uid: true } });
     expect(result.action).toBe('draft-deleted');
     expect(result.uid).toBe(42);
     expect(result.mailbox).toBe('[Gmail]/Drafts');
@@ -273,6 +279,8 @@ function makeDraftSendDeps({
     async messageDelete(uid, opts) {
       messageDeleteCalls.push({ uid, opts });
     },
+    async messageMove(uid) { return { uidMap: new Map([[uid, uid + 900]]) }; },
+    async search() { return []; },
 
     // imapflow fetch() is an async generator; return an iterable that yields rawSource.
     async *fetch(uid, query, options) {
@@ -328,7 +336,7 @@ describe('runDraftSend', () => {
 
     // draft was deleted (messageDelete called)
     expect(deps._client._messageDeleteCalls).toHaveLength(1);
-    expect(deps._client._messageDeleteCalls[0].uid).toBe(5);
+    expect(deps._client._messageDeleteCalls[0].uid).toBe(905);
 
     // send-log appended
     expect(deps.appendLog).toHaveBeenCalledOnce();
@@ -413,7 +421,7 @@ describe('runDraftSend', () => {
 
     // The draft was deleted via messageDelete
     expect(deps._client._messageDeleteCalls).toHaveLength(1);
-    expect(deps._client._messageDeleteCalls[0].uid).toBe(5);
+    expect(deps._client._messageDeleteCalls[0].uid).toBe(905);
   });
 
   it('does NOT delete the draft if sendMail throws (draft preserved on send failure)', async () => {

@@ -22,11 +22,46 @@ export async function appendDraft(client, raw) {
   return { uid: res && res.uid, mailbox: DRAFTS };
 }
 
-/** Permanently delete a message by UID from a mailbox (used for draft discard/cleanup). */
+/** Is `uid` in the currently open mailbox? Asks the server; `undefined` when the search itself failed. */
+async function uidPresent(client, uid) {
+  const found = await client.search({ uid: String(uid) }, { uid: true });
+  return Array.isArray(found) ? found.length > 0 : undefined;
+}
+
+/**
+ * Permanently delete one message by UID. Expunging outside Trash is not a delete on Gmail: by
+ * default it only drops that mailbox's label (the message stays in All Mail), and it can answer OK
+ * while leaving a draft in place. Only an expunge in Trash destroys the message, so MOVE it there
+ * first (verified), expunge that one uid, then check with the server that it is gone.
+ */
 export async function deleteMessage(client, { uid, mailbox }) {
-  await client.mailboxOpen(mailbox);
-  await client.messageDelete(Number(uid), { uid: true });
-  return { uid: Number(uid), mailbox, action: 'deleted' };
+  const id = Number(uid);
+  let trashUid = id;
+  if (mailbox === TRASH) {
+    await client.mailboxOpen(TRASH);
+    const present = await uidPresent(client, id);
+    if (present === undefined) throw new GmailError(`delete failed: could not look up uid ${id} in ${TRASH}`);
+    if (!present) throw new InvalidInputError(`No message with uid ${id} in ${TRASH} (already deleted?) — nothing to delete`);
+  } else {
+    const uidMap = await moveVerified(client, { uid: id, mailbox, destination: TRASH, verb: 'delete', hint: 'already deleted or moved?' });
+    [trashUid] = uidMap.values();
+  }
+  // From here the message is in Trash under a new uid, so every failure has to say where.
+  const unconfirmed = (why) =>
+    new GmailError(`Could not confirm the permanent delete: check for uid ${trashUid} in ${TRASH} (${why})`);
+  let left;
+  try {
+    if (mailbox !== TRASH) await client.mailboxOpen(TRASH);
+    await client.messageDelete(trashUid, { uid: true });
+    left = await uidPresent(client, trashUid);
+  } catch (err) {
+    throw unconfirmed(err.message);
+  }
+  if (left === undefined) throw unconfirmed('search failed');
+  if (left) {
+    throw new GmailError(`Message was not permanently deleted: it is still uid ${trashUid} in ${TRASH}`);
+  }
+  return { uid: id, mailbox, action: 'deleted' };
 }
 
 /**
@@ -96,7 +131,7 @@ const isOwnMailbox = (label, mailbox) => {
 };
 
 /**
- * Verify the server actually performed a MOVE (shared by archive, move, trash and own-mailbox label removal):
+ * Verify the server actually performed a MOVE (shared by archive, move, trash, delete and own-mailbox label removal):
  *  - `messageMove` returning `false` means the command itself errored (e.g. bad destination) —
  *    not a Gmail no-op — so that's a generic failure.
  *  - Gmail is UIDPLUS and always returns COPYUID on a successful move, so a resolved result with
@@ -104,6 +139,7 @@ const isOwnMailbox = (label, mailbox) => {
  *    the uid was already moved out (e.g. an earlier archive in the same rule) or never existed
  *    there. That's a user-fixable input error, not a server/network failure.
  *  - A `uidMap` covering fewer than the requested (de-duplicated) uids means a partial move.
+ * Returns the `uidMap` (source uid → uid in `destination`).
  */
 async function moveVerified(client, { uid, mailbox, destination, verb, hint }) {
   await client.mailboxOpen(mailbox);
@@ -120,6 +156,7 @@ async function moveVerified(client, { uid, mailbox, destination, verb, hint }) {
   if (moved < want) {
     throw new GmailError(`${verb} incomplete: moved ${moved} of ${want} from ${mailbox}`);
   }
+  return res.uidMap;
 }
 
 /**
